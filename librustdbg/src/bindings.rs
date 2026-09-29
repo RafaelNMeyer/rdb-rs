@@ -55,6 +55,8 @@ unsafe extern "C" {
     pub fn sigabbrev_np(sig: i32) -> *const c_char;
 
     pub fn double_to_bytes(value: f64) -> Byte128;
+
+    pub fn bytes_to_double(value: Byte128) -> f64;
 }
 
 pub fn char_ptr_to_string(c_ptr: *const c_char) -> String {

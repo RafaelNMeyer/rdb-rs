@@ -6,8 +6,9 @@ use std::rc::Rc;
 use crate::error::{Error, errno_string};
 use crate::register_info::{RegisterId, register_info_by_id};
 use crate::registers::Registers;
+use crate::types::VirtAddr;
 use crate::user::{user_fpregs_struct, user_regs_struct};
-use crate::{Pipe, WEXITSTATUS, WIFEXITED, WIFSIGNALED, WIFSTOPPED, WSTOPSIG, WTERMSIG};
+use crate::{Pipe, Variant, WEXITSTATUS, WIFEXITED, WIFSIGNALED, WIFSTOPPED, WSTOPSIG, WTERMSIG};
 
 use crate::bindings::{
     __errno_location, PTRACE_REQUEST::*, SIGNALS::*, STDOUT_FILENO, c_char, char_ptr_to_string,
@@ -73,9 +74,7 @@ impl Process {
                 return Err(Error::send_errno("Couldn't attach to process"));
             }
         }
-        // let mut proc = Box::new(Self::new(
-        //     pid, /*terminate_on_end*/ false, /*is_attached*/ true,
-        // ));
+
         let proc = Self::new(
             pid, /*terminate_on_end*/ false, /*is_attached*/ true,
         );
@@ -253,6 +252,17 @@ impl Process {
             }
         }
         Ok(())
+    }
+
+    pub fn get_pc(&mut self) -> Result<VirtAddr, Error> {
+        let regs = self.registers.take().unwrap();
+        let variant = regs.read_by_id(RegisterId::rip)?;
+        if let Variant::U64(addr) = variant {
+            self.registers = Some(regs);
+            return Ok(VirtAddr::new(addr));
+        }
+        self.registers = Some(regs);
+        return Err(Error::send("Cannot get pc addres"));
     }
 }
 

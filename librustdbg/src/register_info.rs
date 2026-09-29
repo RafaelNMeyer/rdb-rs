@@ -70,7 +70,7 @@ pub fn register_info_by_id(id: RegisterId) -> Result<&'static RegisterInfo, Erro
     register_info_by(|&&x| x.id == id)
 }
 
-pub fn register_info_by_name(name: String) -> Result<&'static RegisterInfo, Error> {
+pub fn register_info_by_name(name: &str) -> Result<&'static RegisterInfo, Error> {
     register_info_by(|&&x| x.name == name)
 }
 

@@ -1,8 +1,10 @@
 use std::cell::RefCell;
+use std::fmt;
 use std::mem;
 use std::ptr::copy;
 use std::rc::Weak;
 
+use crate::bindings::bytes_to_double;
 use crate::bit::from_bytes;
 use crate::register_info::{
     RegisterFormat, RegisterId, RegisterInfo, RegisterType, register_info_by_id,
@@ -31,6 +33,46 @@ pub enum Variant {
     Byte128(Byte128),
 }
 
+fn format_float<F: fmt::Display>(value: F) -> String {
+    format!("{}", value)
+}
+
+fn format_integral<I: fmt::LowerHex>(value: I) -> String {
+    format!("{:#0width$x}", value, width = size_of::<I>() * 2 + 2)
+}
+
+fn format_vec<const N: usize>(values: &[u8; N]) -> String {
+    let mut ret = values.map(|x| format!("{:#04x}", x)).join(",");
+    ret.insert_str(0, "[");
+    ret.push_str("]");
+    ret
+}
+
+impl Variant {
+    fn display(&self) -> String {
+        match self {
+            Variant::U8(v) => return format_integral(v),
+            Variant::U16(v) => return format_integral(v),
+            Variant::U32(v) => return format_integral(v),
+            Variant::U64(v) => return format_integral(v),
+            Variant::I8(v) => return format_integral(v),
+            Variant::I16(v) => return format_integral(v),
+            Variant::I32(v) => return format_integral(v),
+            Variant::I64(v) => return format_integral(v),
+            Variant::F32(v) => return format_float(v),
+            Variant::F64(v) => return format_float(v),
+            Variant::Byte64(v) => return format_vec(v),
+            Variant::Byte128(v) => return format_vec(v),
+        }
+    }
+}
+
+impl fmt::Display for Variant {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.display())
+    }
+}
+
 impl Registers {
     pub fn new(proc: Weak<RefCell<Process>>) -> Registers {
         let regs: Registers;
@@ -46,7 +88,7 @@ impl Registers {
         Ok(self.read(register_info_by_id(id)?)?)
     }
 
-    fn read(&self, info: &RegisterInfo) -> Result<Variant, Error> {
+    pub fn read(&self, info: &RegisterInfo) -> Result<Variant, Error> {
         let bytes: *const u8 = (&self.data as *const user).cast::<u8>();
 
         unsafe {
@@ -67,9 +109,9 @@ impl Registers {
             } else if matches!(info.format, RegisterFormat::DOUBLEFLOAT) {
                 return Ok(Variant::F64(from_bytes::<f64>(bytes.add(info.offset))));
             } else if matches!(info.format, RegisterFormat::LONGDOUBLE) {
-                return Ok(Variant::Byte128(from_bytes::<Byte128>(
+                return Ok(Variant::F64(bytes_to_double(from_bytes::<Byte128>(
                     bytes.add(info.offset),
-                )));
+                ))));
             } else if matches!(info.format, RegisterFormat::VECTOR) && info.size == 8 {
                 return Ok(Variant::Byte64(from_bytes::<Byte64>(
                     bytes.add(info.offset),
@@ -86,7 +128,7 @@ impl Registers {
         self.write(register_info_by_id(id)?, value)
     }
 
-    fn write(&mut self, info: &RegisterInfo, value: Variant) -> Result<(), Error> {
+    pub fn write(&mut self, info: &RegisterInfo, value: Variant) -> Result<(), Error> {
         let bytes: *mut u8 = (&mut self.data as *mut user).cast::<u8>();
 
         let size: usize;
@@ -151,8 +193,8 @@ impl Registers {
             copy(val_widen.as_ptr(), bytes.add(info.offset), info.size);
         }
 
-        // // needed to align 8 bytes for registers ah,bh,ch,dh
-        let aligned_offset = info.offset & !0b111; // same as ~0b111?
+        // // needed to align 8 bytes for registers ah,bh,ch,dh (high 8 regs from r<a,b,c,d>x)
+        let aligned_offset = info.offset & !0b111; // same as ~0b111
         //
         // // this write to user area!
         // // and can throw an error since we cannot write to i837 registers
@@ -292,11 +334,9 @@ mod tests {
         proc.borrow_mut().resume().unwrap();
         proc.borrow_mut().wait_on_signal().unwrap();
         let regs = proc.borrow_mut().registers.take().unwrap();
-        unsafe {
-            match regs.read_by_id(RegisterId::st0).unwrap() {
-                Variant::Byte128(x) => assert_eq!(x, double_to_bytes(64.125)),
-                _ => panic!("Variant value not Byte128"),
-            }
+        match regs.read_by_id(RegisterId::st0).unwrap() {
+            Variant::F64(x) => assert_eq!(x, 64.125),
+            _ => panic!("Variant value not Byte128"),
         }
         proc.borrow_mut().registers = Some(regs);
     }

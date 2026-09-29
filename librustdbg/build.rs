@@ -18,6 +18,7 @@ fn main() {
         .file("src/bindings_decl.cpp")
         .compile("bindings_decl"); // Output library name
 
-    println!("cargo::rerun-if-changed=test/targets/reg_write.s");
+    println!("cargo::rerun-if-changed=src/bindings_decl.cp");
+    println!("cargo::rerun-if-changed=test/targets/reg_read.s");
     println!("cargo::rerun-if-changed=test/targets/reg_read.s");
 }
